@@ -139,7 +139,7 @@ public class GameDatabaseContext implements AutoCloseable {
             if (rs.next()) {
                 return rs.getInt(1);
             } else {
-                throw new SQLException("Failed to get highest farc data version: no rows!");
+                return 0;
             }
             /*
             return rs.next()
