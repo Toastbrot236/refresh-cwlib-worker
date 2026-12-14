@@ -37,7 +37,7 @@ import cwlib.types.databases.FileDBRow;
 import cwlib.util.FileIO;
 import cwlib.util.GsonUtils;
 import refresh.database.models.assets.FarcHashesData;
-import refresh.resources.DLCHeaderFile;
+import refresh.resources.DADHeaderFile;
 import refresh.resources.MinimalFart;
 import refresh.resources.MinimalFileDB;
 import refresh.resources.RemoteFart;
@@ -87,14 +87,14 @@ public class GenerateFarcHashesJob extends WorkerJob {
 
         SHA1 mapHash = this.writeMap("database.map", map, new Fart[] {});
 
-        DLCHeaderFile pinHeader = this.createTestDlcHeader(pinResourceHash, ResourceType.PINS, englishTransHash, mapHash);
-        SHA1 pinHeaderHash = this.writeDlcHeader("pin_header.bin", pinHeader, pinFarc);
+        DADHeaderFile pinHeader = this.createTestDadHeader(pinResourceHash, ResourceType.PINS, englishTransHash, mapHash);
+        SHA1 pinHeaderHash = this.writeDadHeader("pin_header.bin", pinHeader, pinFarc);
 
-        DLCHeaderFile packHeader = this.createTestDlcHeader(packResourceHash, ResourceType.PACKS, englishTransHash, mapHash);
-        SHA1 packHeaderHash = this.writeDlcHeader("pack_header.bin", packHeader, packFarc);
+        DADHeaderFile packHeader = this.createTestDadHeader(packResourceHash, ResourceType.PACKS, englishTransHash, mapHash);
+        SHA1 packHeaderHash = this.writeDadHeader("pack_header.bin", packHeader, packFarc);
 
-        DLCHeaderFile dlcHeader = this.createTestDlcHeader(dlcResourceHash, ResourceType.DOWNLOADABLE_CONTENT, englishTransHash, mapHash);
-        SHA1 dlcHeaderHash = this.writeDlcHeader("dlc_header.bin", dlcHeader, null);
+        DADHeaderFile dlcHeader = this.createTestDadHeader(dlcResourceHash, ResourceType.DOWNLOADABLE_CONTENT, englishTransHash, mapHash);
+        SHA1 dlcHeaderHash = this.writeDadHeader("dlc_header.bin", dlcHeader, null);
 
         SHA1 pinFarcHash = this.writeFarc("pins.farc", pinFarc);
         SHA1 packFarcHash = this.writeFarc("packs.farc", packFarc);
@@ -286,8 +286,8 @@ public class GenerateFarcHashesJob extends WorkerJob {
         return dlcs;
     }
 
-    public DLCHeaderFile createTestDlcHeader(SHA1 mainResHash, ResourceType mainResType, SHA1 englishTransHash, SHA1 mapHash) {
-        DLCHeaderFile header = new DLCHeaderFile();
+    public DADHeaderFile createTestDadHeader(SHA1 mainResHash, ResourceType mainResType, SHA1 englishTransHash, SHA1 mapHash) {
+        DADHeaderFile header = new DADHeaderFile();
 
         header.Revision = 0;
         header.BranchDescription = 0;
@@ -325,7 +325,7 @@ public class GenerateFarcHashesJob extends WorkerJob {
         return writeFile(filename, binary, dlcJson, map, farcs);
     }
 
-    public SHA1 writeDlcHeader(String filename, DLCHeaderFile header, RemoteFart farc) {
+    public SHA1 writeDadHeader(String filename, DADHeaderFile header, RemoteFart farc) {
         byte[] binary = header.build();
         String json = GsonUtils.toJSON(header, new Revision(Revisions.LBP2_MAX));
 

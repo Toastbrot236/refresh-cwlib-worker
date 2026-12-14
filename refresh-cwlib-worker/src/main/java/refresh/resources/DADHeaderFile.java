@@ -7,12 +7,12 @@ import cwlib.types.data.ResourceDescriptor;
 import cwlib.types.data.SHA1;
 import cwlib.types.data.Revision;
 
-public class DLCHeaderFile implements Serializable {
-    public long Revision; // what exactly is this?
-    public long BranchDescription; // what exactly is this?
+public class DADHeaderFile implements Serializable {
+    public long Revision; // seems to work when set to 0
+    public long BranchDescription;// seems to work when set to 0
     public SHA1[] TranslationTables = new SHA1[20]; // indexed by GameLanguage, hashes of RTranslationTables used?
-    public SHA1 DatabaseHash; // map hash?
-    public ResourceDescriptor Resource; // the "main" resource (pin, pck or dlc)?
+    public SHA1 DatabaseHash; // map hash
+    public ResourceDescriptor Resource; // the "main" resource (pin, pck or dlc)
 
     public void serialize(Serializer serializer) {
         this.Revision = serializer.u32(this.Revision);
