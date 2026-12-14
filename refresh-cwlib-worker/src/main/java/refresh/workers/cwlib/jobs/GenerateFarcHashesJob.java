@@ -28,7 +28,6 @@ import cwlib.structs.slot.Slot;
 import cwlib.structs.slot.SlotID;
 import cwlib.types.SerializedResource;
 import cwlib.types.archives.Fart;
-import cwlib.types.archives.SaveArchive;
 import cwlib.types.data.GUID;
 import cwlib.types.data.ResourceDescriptor;
 import cwlib.types.data.Revision;
@@ -41,6 +40,7 @@ import refresh.database.models.assets.FarcHashesData;
 import refresh.resources.DLCHeaderFile;
 import refresh.resources.MinimalFart;
 import refresh.resources.MinimalFileDB;
+import refresh.resources.RemoteFart;
 import refresh.workers.WorkContext;
 import refresh.workers.WorkerJob;
 import refresh.workers.cwlib.state.AssetListState;
@@ -69,33 +69,33 @@ public class GenerateFarcHashesJob extends WorkerJob {
             return;
         }
 
-        SaveArchive pinFarc = new SaveArchive(new Revision(Revisions.LBP2_MAX), 4);
-        SaveArchive packFarc = new SaveArchive(new Revision(Revisions.LBP2_MAX), 4);
         FileDB map = new FileDB(0x100); // taken from LBP2 brg_patch.map
         RTranslationTable englishTrans = this.createTestTransTable();
+
         RPins pins = this.createTestPins();
         RPacks packs = this.createTestPacks();
 
-        SHA1 englishTransHash = this.writeTransTable("english.trans", englishTrans, map, new Fart[] {pinFarc, packFarc});
+        RemoteFart pinFarc = new RemoteFart();
+        RemoteFart packFarc = new RemoteFart();
+
+        SHA1 englishTransHash = this.writeTransTable("english.trans", englishTrans, map, new Fart[] {});
         SHA1 pinResourceHash = this.writeNormalResource("pins.pin", pins, map, new Fart[] {pinFarc});
         SHA1 packResourceHash = this.writeNormalResource("packs.pck", packs, map, new Fart[] {packFarc});
 
-        pinFarc.getKey().setRootHash(pinResourceHash);
-        pinFarc.getKey().setRootType(ResourceType.PINS);
-        packFarc.getKey().setRootHash(packResourceHash);
-        packFarc.getKey().setRootType(ResourceType.PACKS);
+        RDLC dlcs = this.createTestDlcResource(new SHA1[] {});
+        SHA1 dlcResourceHash = this.writeDlcResource("dlcs.dlc", dlcs, map, new Fart[] {});
 
-        RDLC dlcs = this.createTestDlcResource(new SHA1[] {englishTransHash, pinResourceHash, packResourceHash});
-        SHA1 dlcResourceHash = this.writeDlcResource("dlcs.dlc", dlcs, map, new Fart[] {pinFarc, packFarc});
+        SHA1 mapHash = this.writeMap("database.map", map, new Fart[] {});
 
-        SHA1 mapHash = this.writeMap("database.map", map, new Fart[] {pinFarc, packFarc});
+        DLCHeaderFile pinHeader = this.createTestDlcHeader(pinResourceHash, ResourceType.PINS, englishTransHash, mapHash);
+        SHA1 pinHeaderHash = this.writeDlcHeader("pin_header.bin", pinHeader, pinFarc);
 
-        DLCHeaderFile header = this.createTestDlcHeader(dlcResourceHash, ResourceType.DOWNLOADABLE_CONTENT, englishTransHash, mapHash);
+        DLCHeaderFile packHeader = this.createTestDlcHeader(packResourceHash, ResourceType.PACKS, englishTransHash, mapHash);
+        SHA1 packHeaderHash = this.writeDlcHeader("pack_header.bin", packHeader, packFarc);
 
-        SHA1 dlcHeaderHash = this.writeDlcHeader("dlc_header.bin", header);
+        DLCHeaderFile dlcHeader = this.createTestDlcHeader(dlcResourceHash, ResourceType.DOWNLOADABLE_CONTENT, englishTransHash, mapHash);
+        SHA1 dlcHeaderHash = this.writeDlcHeader("dlc_header.bin", dlcHeader, null);
 
-        //pinFarc.headerHash = pinResourceHash;
-        //packFarc.headerHash = packResourceHash;
         SHA1 pinFarcHash = this.writeFarc("pins.farc", pinFarc);
         SHA1 packFarcHash = this.writeFarc("packs.farc", packFarc);
 
@@ -320,83 +320,27 @@ public class GenerateFarcHashesJob extends WorkerJob {
     public SHA1 writeDlcResource(String filename, RDLC dlc, FileDB map, Fart[] farcs) {
         byte[] binary = SerializedResource.compress(dlc, new Revision(Revisions.LBP2_MAX), CompressionFlags.USE_NO_COMPRESSION);
 
-        /*
-        // Serialize as text instead
-        String textDlcRootTemplate =
-        """
-        DLCt
-        GUIDS   %s
-        %s
-        Files   %s
-        %s
-        """;
-
-        String textDlcGuidTemplate =
-        """
-            [%s]    
-                GUID.guid   %s
-                Flags   %s
-        """;
-
-        String textDlcFileTemplate =
-        """
-            [%s]    
-                Directory   "%s"
-                File    "%s"
-                ContentID   "%s"
-                InGameCommerceID    "%s"
-                CategoryID  "%s"
-                Flags   %s
-                GUIDs   %s
-        %s
-                TypeMask    %s
-        """;
-
-        String textGuidTemplate =
-        """
-                    [%s]    %s
-        """;
-
-        String textDlcGuids = "";
-        String textDlcFiles = "";
-
-        for (int i = 0; i < dlc.guids.size(); i++) {
-            DLCGUID dlcGuid = dlc.guids.get(i);
-            textDlcGuids += String.format(textDlcGuidTemplate, i, dlcGuid.guid.getValue(), dlcGuid.flags);
-        }
-
-        for (int i = 0; i < dlc.files.size(); i++) {
-            DLCFile dlcFile = dlc.files.get(i);
-            String textDlcFileGuids = "";
-
-            for (int j = 0; j < dlcFile.guids.size(); j++) {
-                GUID dlcFileGuid = dlcFile.guids.get(j);
-                textDlcFileGuids += String.format(textGuidTemplate, j, dlcFileGuid.getValue());
-            }
-
-            textDlcFiles += String.format(textDlcFileTemplate, i, dlcFile.directory, dlcFile.file, dlcFile.contentID,
-                                    dlcFile.inGameCommerceID, dlcFile.categoryID, dlcFile.flags, dlcFile.guids.size(),
-                                    textDlcFileGuids, dlcFile.typeMask);
-        }
-        String dlcText = String.format(textDlcRootTemplate, dlc.guids.size(), textDlcGuids, dlc.files.size(), textDlcFiles);
-
-        */
-
         String dlcJson = GsonUtils.toJSON(dlc, new Revision(Revisions.LBP2_MAX));
 
         return writeFile(filename, binary, dlcJson, map, farcs);
     }
 
-    public SHA1 writeDlcHeader(String filename, DLCHeaderFile header) {
+    public SHA1 writeDlcHeader(String filename, DLCHeaderFile header, RemoteFart farc) {
         byte[] binary = header.build();
         String json = GsonUtils.toJSON(header, new Revision(Revisions.LBP2_MAX));
 
-        return this.writeFile(filename, binary, json, null, null);
+        SHA1 hash = this.writeFile(filename, binary, json, null, null);
+        if (farc != null) {
+            farc.add(binary);
+            farc.headerHash = hash;
+        }
+
+        return hash;
     }
 
-    public SHA1 writeFarc(String filename, SaveArchive farc) {
-        byte[] binary = farc.build(false);
-        String json = GsonUtils.toJSON(new MinimalFart(farc, farc.getKey()), new Revision(Revisions.LBP2_MAX));
+    public SHA1 writeFarc(String filename, RemoteFart farc) {
+        byte[] binary = farc.build();
+        String json = GsonUtils.toJSON(new MinimalFart(farc, farc.headerHash), new Revision(Revisions.LBP2_MAX));
 
         return this.writeFile(filename, binary, json, null, null);
     }
